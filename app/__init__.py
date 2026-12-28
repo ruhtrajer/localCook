@@ -1,0 +1,1 @@
+# localCook — livre de cuisine assisté par IA local.
