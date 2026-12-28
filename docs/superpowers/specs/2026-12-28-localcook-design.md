@@ -77,6 +77,11 @@ Trois façons de construire l'app ont été envisagées :
    retenue : même stack que la version juin (décisions consignées réutilisables),
    minimale, un seul processus, PDF via WeasyPrint côté serveur.
 
+**Reconstruction from scratch** : le code de la version juin n'est pas
+récupérable (remote GitHub limité à `README.md` + `prompt.md` ; ancienne
+machine inaccessible). On reconstruit depuis zéro selon l'architecture ci-dessous,
+en réutilisant les décisions consignées de juin comme contraintes.
+
 ## Décisions utilisateur (2026-12-28)
 
 1. **Modification = écrasement** de la recette originale (pas de versions).
@@ -132,7 +137,7 @@ Normalisation défensive : insensible à la casse/accents ; toute valeur inconnu
 | Route | Méthode | Comportement |
 |---|---|---|
 | `/` | GET | Page « Générer » : zone de prompt + bouton |
-| `/generer` | POST | prompt → LLM → sauvegarde → image (non bloquant) → 302 vers `/recettes/<id>` |
+| `/generer` | POST | prompt → LLM → sauvegarde → image (séquentielle, timeout global ≤ 12 s, échec toléré) → 302 vers `/recettes/<id>` |
 | `/recettes` | GET | Catalogue groupé par catégories ; filtre `?q=` |
 | `/recettes/<id>` | GET | Fiche détail |
 | `/recettes/<id>/modifier` | GET | Fiche + champ « Décris la modification » |
@@ -169,13 +174,19 @@ français (décision juin). Échec image → recette quand même enregistrée,
 
 ## Images (Openverse)
 
-- Après sauvegarde de la recette (jamais avant : l'échec image ne doit pas
+- Récupération **séquentielle dans la requête** (pas de BackgroundTasks ni de
+  polling) : le timeout global est borné à **12 s** pour **3 URLs candidates
+  maximum** ; au-delà ou en cas d'échec, `image_path=None`. Décision
+d'orchestrateur (relecture builder) : l'appel LLM dure déjà plusieurs dizaines
+de secondes, ≤ 12 s de plus est acceptable et évite une UX de rafraîchissement.
+- Toujours **après** la sauvegarde de la recette (l'échec image ne doit pas
   empêcher la sauvegarde — décision juin).
 - `GET https://api.openverse.org/v1/images/?q=<titre + ingrédients
-  principaux>&page_size=5` ; première image dont l'URL répond ; téléchargement
-  dans `data/images/<id>.jpg` (timeout 10 s).
-- Échec (réseau, 404, timeout) → `image_path=None`, placeholder coloré avec
-  initiale de la recette dans l'UI et le PDF.
+  principaux>&page_size=5` ; téléchargement de la première image dont l'URL
+  répond dans `data/images/<id>.<ext>` (extension d'origine conservée).
+- Échec (réseau, 404, timeout global) → `image_path=None`, placeholder coloré
+  avec initiale de la recette dans l'UI et le PDF.
+- **Modification** : l'image existante est conservée (pas de re-récupération).
 
 ## Recherche et suggestions
 
@@ -228,6 +239,18 @@ liste d'ingrédients, étapes numérotées, boutons « Modifier », « Imprimer 
 
 Page « Modifier » : résumé de la recette + champ « Décris la modification
 souhaitée » + bouton « Appliquer les modifications ».
+
+## Lancement
+
+`./venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000` (même commande
+que la version juin). Setup venv : `python3 -m venv --without-pip venv` puis
+bootstrap pip via `get-pip.py` (pip/ensurepip absents du système).
+
+## Catalogue — filtres
+
+Puces de catégories cliquables (`?cat=<catégorie>`) indépendantes de la
+recherche plein texte (`?q=`) ; les deux se combinent. Décision builder
+(relecture), notée ici pour cohérence.
 
 ## Tests
 
