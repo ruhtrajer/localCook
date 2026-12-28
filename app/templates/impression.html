@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>{{ recipe.title }}</title>
+<style>
+  @page { size: A4; margin: 12mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "DejaVu Sans", sans-serif;
+    font-size: {{ font_pt }}pt;
+    color: #3D405B;
+    margin: 0;
+  }
+  h1 { font-size: 1.5em; margin: 0 0 0.2em; color: #E07A5F; }
+  .badges { margin-bottom: 0.5em; }
+  .badge {
+    display: inline-block; background: #F2CC8F; border-radius: 1em;
+    padding: 0.1em 0.6em; margin-right: 0.4em; font-size: 0.85em;
+  }
+  .description { margin: 0.3em 0 0.6em; font-style: italic; }
+  img { max-height: 90px; border-radius: 6px; margin-bottom: 0.5em; }
+  .colonnes { display: flex; gap: 1.2em; }
+  .colonne { flex: 1; min-width: 0; }
+  h2 {
+    font-size: 1.05em; color: #81B29A;
+    border-bottom: 1px solid #81B29A;
+    margin: 0 0 0.3em; padding-bottom: 0.15em;
+  }
+  ul, ol { margin: 0; padding-left: 1.2em; }
+  li { margin-bottom: 0.25em; }
+  .quantite { color: #6b6f87; }
+  footer {
+    margin-top: 0.8em; font-size: 0.75em; color: #9a9db5;
+    border-top: 1px solid #eeeeee; padding-top: 0.3em;
+  }
+</style>
+</head>
+<body>
+  <h1>{{ recipe.title }}</h1>
+  <div class="badges">
+    <span class="badge">{{ recipe.category }}</span>
+    {% if recipe.prep_time %}<span class="badge">Prép. {{ recipe.prep_time }}</span>{% endif %}
+    {% if recipe.cook_time %}<span class="badge">Cuisson {{ recipe.cook_time }}</span>{% endif %}
+    {% if recipe.servings %}<span class="badge">{{ recipe.servings }} portions</span>{% endif %}
+  </div>
+  {% if image_uri %}<img src="{{ image_uri }}">{% endif %}
+  {% if recipe.description %}<p class="description">{{ recipe.description }}</p>{% endif %}
+  <div class="colonnes">
+    <div class="colonne">
+      <h2>Ingrédients</h2>
+      <ul>
+      {% for ing in recipe.ingredients %}
+        <li>{% if ing.quantite %}<span class="quantite">{{ ing.quantite }}{% if ing.unite %} {{ ing.unite }}{% endif %} — {% endif %}{{ ing.nom }}</li>
+      {% endfor %}
+      </ul>
+    </div>
+    <div class="colonne">
+      <h2>Préparation</h2>
+      <ol>
+      {% for etape in recipe.steps %}<li>{{ etape }}</li>{% endfor %}
+      </ol>
+    </div>
+  </div>
+  <footer>localCook — {{ recipe.title }}</footer>
+</body>
+</html>
