@@ -292,6 +292,12 @@ textarea:focus { outline: 2px solid var(--olive); border-color: var(--olive); }
 .actions form { display: inline; margin: 0; }
 
 /* ---- États vides et erreurs ---- */
+.resume { margin-bottom: 1.2rem; }
+
+.resume .badge { margin-left: 0.5rem; }
+
+.resume p { margin: 0.3rem 0 0; }
+
 .vide {
   text-align: center;
   padding: 3rem 1rem;

@@ -4,7 +4,7 @@
 <h1>Générer une recette</h1>
 <p class="intro">Décris la recette que tu as en tête : le modèle local la
 rédige, l'illustre et la range dans ton livre de cuisine.</p>
-<form id="form-generer" class="card" method="post" action="/generer">
+<form id="form-generer" class="card" data-attente-llm method="post" action="/generer">
   <textarea name="prompt" required rows="6"
             placeholder="Ex : un hachis parmentier familial, économique, avec une version végétarienne en variant…"></textarea>
   <div class="form-actions">

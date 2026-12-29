@@ -91,3 +91,43 @@ def test_delete(client, make_recipe):
     assert r.status_code == 302
     assert db.get_recipe(rid) is None
     assert client.post("/recettes/999/supprimer").status_code == 404
+
+
+def test_modifier_page(client, make_recipe):
+    rid = make_recipe()
+    r = client.get(f"/recettes/{rid}/modifier")
+    assert r.status_code == 200
+    assert "Hachis parmentier" in r.text
+    assert 'name="modification"' in r.text
+
+
+def test_modify_overwrites(client, make_recipe, mock_llm, mock_images):
+    rid = make_recipe()
+    r = client.post(f"/recettes/{rid}/modifier",
+                    data={"modification": "rends-le végétarien"}, follow_redirects=False)
+    assert r.status_code == 302
+    assert r.headers["location"] == f"/recettes/{rid}"
+    rec = db.get_recipe(rid)
+    assert rec["title"] == "Hachis parmentier (modifié)"
+    assert rec["prompt"] == "rends-le végétarien"
+
+
+def test_modify_empty_400(client, make_recipe, mock_llm):
+    rid = make_recipe()
+    r = client.post(f"/recettes/{rid}/modifier", data={"modification": "  "})
+    assert r.status_code == 400
+    assert db.get_recipe(rid)["title"] == "Hachis parmentier"
+
+
+def test_modify_llm_failure_502_keeps_recipe(client, make_recipe, monkeypatch):
+    rid = make_recipe()
+    def boom(recipe, change_prompt, client=None):
+        raise llm.LLMError("boom")
+    monkeypatch.setattr(llm, "modify_recipe", boom)
+    r = client.post(f"/recettes/{rid}/modifier", data={"modification": "x"})
+    assert r.status_code == 502
+    assert db.get_recipe(rid)["title"] == "Hachis parmentier"
+
+
+def test_modify_404_unknown(client, mock_llm):
+    assert client.post("/recettes/999/modifier", data={"modification": "x"}).status_code == 404

@@ -16,6 +16,7 @@ from fastapi.templating import Jinja2Templates
 from app import config, db, images, llm
 
 MESSAGE_PROMPT_VIDE = "Le prompt ne peut pas être vide."
+MESSAGE_MODIFICATION_VIDE = "La demande de modification ne peut pas être vide."
 MESSAGE_LLM_INDISPONIBLE = ("Génération impossible : le modèle local "
                             "n'a pas répondu de façon exploitable.")
 
@@ -103,3 +104,31 @@ def supprimer(recipe_id: int):
     if not db.delete_recipe(recipe_id):
         raise HTTPException(status_code=404, detail="Recette introuvable.")
     return RedirectResponse("/recettes", status_code=302)
+
+
+@app.get("/recettes/{recipe_id:int}/modifier")
+def page_modifier(request: Request, recipe_id: int):
+    recette = db.get_recipe(recipe_id)
+    if recette is None:
+        raise HTTPException(status_code=404, detail="Recette introuvable.")
+    return templates.TemplateResponse(request, "modifier.html", {"recipe": recette})
+
+
+@app.post("/recettes/{recipe_id:int}/modifier")
+async def modifier(request: Request, recipe_id: int):
+    # Existence vérifiée AVANT l'appel LLM : pas d'appel inutile pour un 404.
+    recette = db.get_recipe(recipe_id)
+    if recette is None:
+        raise HTTPException(status_code=404, detail="Recette introuvable.")
+    form = await request.form()
+    modification = (form.get("modification") or "").strip()
+    if not modification:
+        raise HTTPException(status_code=400, detail=MESSAGE_MODIFICATION_VIDE)
+    try:
+        modifiee = llm.modify_recipe(recette, modification)
+    except llm.LLMError:
+        # Échec LLM : la recette d'origine est inchangée (écrasement pas fait).
+        raise HTTPException(status_code=502, detail=MESSAGE_LLM_INDISPONIBLE)
+    # update_recipe conserve image_path et created_at ; prompt mis à jour.
+    db.update_recipe(recipe_id, {**modifiee, "prompt": modification})
+    return RedirectResponse(f"/recettes/{recipe_id}", status_code=302)

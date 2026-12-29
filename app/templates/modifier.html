@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Modifier « {{ recipe.title }} » — localCook{% endblock %}
+{% block content %}
+<h1>Modifier la recette</h1>
+
+<div class="card resume">
+  <strong>{{ recipe.title }}</strong>
+  <span class="badge badge-olive">{{ recipe.category }}</span>
+  <p class="carte-meta">{{ recipe.steps | length }} étapes —
+    {% if recipe.prep_time %}prép. {{ recipe.prep_time }}{% endif %}</p>
+</div>
+
+<p class="intro">Décris le changement souhaité : la recette sera réécrite
+par le modèle local (l'originale est écrasée, l'image est conservée).</p>
+
+<form class="card" data-attente-llm method="post">
+  <textarea name="modification" required rows="4"
+            placeholder="Ex : rends cette recette végétarienne"></textarea>
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary">Appliquer les modifications</button>
+    <span id="gen-status" class="status" role="status" aria-live="polite"></span>
+  </div>
+</form>
+
+<p><a href="/recettes/{{ recipe.id }}">← Retour à la fiche</a></p>
+{% endblock %}
