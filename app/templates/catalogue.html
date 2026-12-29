@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Catalogue — localCook{% endblock %}
+{% block content %}
+<h1>Catalogue</h1>
+
+<div class="chips">
+  {% for categorie in categories %}
+  <a class="chip {% if cat == categorie %}active{% endif %}"
+     href="/recettes?cat={{ categorie | urlencode }}{% if q %}&amp;q={{ q | urlencode }}{% endif %}">{{ categorie }}</a>
+  {% endfor %}
+</div>
+
+{% if groupes %}
+  {% for categorie, recettes in groupes %}
+  <section class="groupe">
+    <h2 class="groupe-titre">{{ categorie }}</h2>
+    <div class="grille">
+      {% for recipe in recettes %}
+      <a class="carte" href="/recettes/{{ recipe.id }}">
+        {% set url = image_url(recipe) %}
+        {% if url %}
+        <img src="{{ url }}" alt="Illustration de {{ recipe.title }}">
+        {% else %}
+        <div class="placeholder" aria-hidden="true">{{ recipe.title[0] }}</div>
+        {% endif %}
+        <div class="carte-corps">
+          <h3>{{ recipe.title }}</h3>
+          <div class="carte-meta">
+            <span class="badge">{{ recipe.category }}</span>
+            {% if recipe.prep_time %}<span>⏱ {{ recipe.prep_time }}</span>{% endif %}
+          </div>
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+{% else %}
+<div class="card vide">
+  <p>Aucune recette pour l'instant — <a href="/">génère la première</a> !</p>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}{{ recipe.title }} — localCook{% endblock %}
+{% block content %}
+<article class="fiche">
+  {% set url = image_url(recipe) %}
+  {% if url %}
+  <img src="{{ url }}" alt="Illustration de {{ recipe.title }}">
+  {% else %}
+  <div class="placeholder placeholder-fiche" aria-hidden="true">{{ recipe.title[0] }}</div>
+  {% endif %}
+
+  <h1>{{ recipe.title }}</h1>
+
+  <div class="badges">
+    <span class="badge badge-olive">{{ recipe.category }}</span>
+    {% if recipe.prep_time %}<span class="badge">Prép. {{ recipe.prep_time }}</span>{% endif %}
+    {% if recipe.cook_time %}<span class="badge">Cuisson {{ recipe.cook_time }}</span>{% endif %}
+    {% if recipe.servings %}<span class="badge">{{ recipe.servings }} portions</span>{% endif %}
+  </div>
+
+  {% if recipe.description %}<p class="description">{{ recipe.description }}</p>{% endif %}
+
+  <h2>Ingrédients</h2>
+  <ul>
+    {% for ing in recipe.ingredients %}
+    <li>{% if ing.quantite %}<span class="quantite">{{ ing.quantite }}{% if ing.unite %} {{ ing.unite }}{% endif %} — {% endif %}{{ ing.nom }}</li>
+    {% endfor %}
+  </ul>
+
+  <h2>Préparation</h2>
+  <ol>
+    {% for etape in recipe.steps %}<li>{{ etape }}</li>{% endfor %}
+  </ol>
+
+  <div class="actions">
+    <a class="btn" href="/recettes/{{ recipe.id }}/modifier">✏️ Modifier</a>
+    <a class="btn btn-ghost" href="/recettes/{{ recipe.id }}/imprimer" target="_blank"
+       rel="noopener">🖨️ Imprimer</a>
+    <form method="post" action="/recettes/{{ recipe.id }}/supprimer"
+          onsubmit="return confirm('Supprimer définitivement cette recette ?');">
+      <button type="submit" class="btn btn-danger">🗑️ Supprimer</button>
+    </form>
+  </div>
+</article>
+{% endblock %}

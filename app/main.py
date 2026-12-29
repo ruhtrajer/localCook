@@ -6,6 +6,7 @@ puissent les monkeypatcher — jamais `from app.llm import generate_recipe`.
 """
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
@@ -29,7 +30,22 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="localCook", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=config.STATIC_DIR), name="static")
+# Illustrations : data/images est créé au démarrage ; check_dir=False pour ne
+# pas échouer si le dossier est absent au montage.
+app.mount("/images", StaticFiles(directory=config.IMAGES_DIR, check_dir=False),
+          name="images")
 templates = Jinja2Templates(directory=config.TEMPLATES_DIR)
+
+
+def image_url(recipe: dict) -> str | None:
+    """URL web d'une illustration, ou None si absente/fichier manquant."""
+    chemin = recipe.get("image_path")
+    if chemin and Path(chemin).exists():
+        return "/images/" + Path(chemin).name
+    return None
+
+
+templates.env.globals["image_url"] = image_url
 
 
 @app.get("/")
@@ -58,3 +74,32 @@ async def generer(request: Request):
     if image is not None:
         db.set_image(recette_id, str(image))
     return RedirectResponse(f"/recettes/{recette_id}", status_code=302)
+
+
+@app.get("/recettes")
+def catalogue(request: Request, cat: str | None = None, q: str | None = None):
+    # Tri catégorie (ordre fixe config.CATEGORIES) puis titre : garanti par db.
+    recettes = db.list_recipes(category=cat, query=q)
+    groupes = [(categorie, [r for r in recettes if r["category"] == categorie])
+               for categorie in config.CATEGORIES]
+    if cat:
+        groupes = [groupe for groupe in groupes if groupe[0] == cat]
+    groupes = [(categorie, of_cat) for categorie, of_cat in groupes if of_cat]
+    return templates.TemplateResponse(
+        request, "catalogue.html",
+        {"groupes": groupes, "categories": config.CATEGORIES, "cat": cat, "q": q or ""})
+
+
+@app.get("/recettes/{recipe_id:int}")
+def detail(request: Request, recipe_id: int):
+    recette = db.get_recipe(recipe_id)
+    if recette is None:
+        raise HTTPException(status_code=404, detail="Recette introuvable.")
+    return templates.TemplateResponse(request, "detail.html", {"recipe": recette})
+
+
+@app.post("/recettes/{recipe_id:int}/supprimer")
+def supprimer(recipe_id: int):
+    if not db.delete_recipe(recipe_id):
+        raise HTTPException(status_code=404, detail="Recette introuvable.")
+    return RedirectResponse("/recettes", status_code=302)

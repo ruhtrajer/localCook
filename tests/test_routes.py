@@ -42,3 +42,52 @@ def test_generate_image_failure_still_saves(client, mock_llm, monkeypatch):
     assert r.status_code == 302
     assert len(db.list_recipes()) == 1
     assert db.list_recipes()[0]["image_path"] is None
+
+def test_catalogue_groups_by_category(client, make_recipe):
+    make_recipe(title="Tarte aux pommes", category="Desserts")
+    make_recipe(title="Hachis parmentier", category="Plats principaux")
+    r = client.get("/recettes")
+    assert r.status_code == 200
+    assert r.text.index("Hachis parmentier") < r.text.index("Tarte aux pommes")
+    assert "Desserts" in r.text and "Plats principaux" in r.text
+
+
+def test_catalogue_filter_category(client, make_recipe):
+    make_recipe(title="Tarte", category="Desserts")
+    make_recipe(title="Hachis", category="Plats principaux")
+    r = client.get("/recettes", params={"cat": "Desserts"})
+    assert "Tarte" in r.text and "Hachis" not in r.text
+
+
+def test_catalogue_search(client, make_recipe):
+    make_recipe(title="Hachis parmentier")  # ingrédients par défaut : « pommes de terre »
+    make_recipe(title="Gratin de courgettes",
+                ingredients=[{"quantite": "1", "unite": "", "nom": "courgette"}])
+    r = client.get("/recettes", params={"q": "courgette"})
+    assert "Gratin de courgettes" in r.text
+    assert "Hachis parmentier" not in r.text
+
+
+def test_catalogue_empty_state(client):
+    r = client.get("/recettes")
+    assert "Aucune recette" in r.text
+
+
+def test_detail(client, make_recipe):
+    rid = make_recipe()
+    r = client.get(f"/recettes/{rid}")
+    assert r.status_code == 200
+    assert "Hachis parmentier" in r.text
+    assert "Éplucher" in r.text
+
+
+def test_detail_404(client):
+    assert client.get("/recettes/999").status_code == 404
+
+
+def test_delete(client, make_recipe):
+    rid = make_recipe()
+    r = client.post(f"/recettes/{rid}/supprimer", follow_redirects=False)
+    assert r.status_code == 302
+    assert db.get_recipe(rid) is None
+    assert client.post("/recettes/999/supprimer").status_code == 404
