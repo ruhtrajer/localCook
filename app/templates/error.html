@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Erreur {{ status_code }} — localCook{% endblock %}
+{% block content %}
+<div class="card vide">
+  <p class="vide-emoji" aria-hidden="true">🍽️</p>
+  <h1>Erreur {{ status_code }}</h1>
+  <p>{{ detail }}</p>
+  <p><a class="btn btn-ghost" href="/">← Retour à l'accueil</a></p>
+</div>
+{% endblock %}

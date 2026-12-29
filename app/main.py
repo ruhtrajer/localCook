@@ -9,9 +9,10 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import config, db, images, llm, pdf
 
@@ -47,6 +48,17 @@ def image_url(recipe: dict) -> str | None:
 
 
 templates.env.globals["image_url"] = image_url
+
+
+@app.exception_handler(StarletteHTTPException)
+async def erreur_http(request: Request, exc: StarletteHTTPException):
+    """Page HTML lisible pour les routes utilisateur ; JSON pour l'API."""
+    if request.url.path.startswith("/api/"):
+        return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
+    return templates.TemplateResponse(
+        request, "error.html",
+        {"status_code": exc.status_code, "detail": exc.detail},
+        status_code=exc.status_code)
 
 
 @app.get("/")

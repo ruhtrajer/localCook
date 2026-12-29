@@ -167,3 +167,27 @@ def test_recherche_limite_8(client, make_recipe):
         make_recipe(title=f"Recette test {i}")
     data = client.get("/api/recherche", params={"q": "recette test"}).json()
     assert len(data) == 8
+
+
+def test_erreur_404_page_html(client):
+    r = client.get("/recettes/999")
+    assert r.status_code == 404
+    assert r.headers["content-type"].startswith("text/html")
+    assert "Recette introuvable" in r.text
+
+
+def test_erreur_502_page_html(client, monkeypatch):
+    def boom(prompt, client=None):
+        raise llm.LLMError("modèle mort")
+    monkeypatch.setattr(llm, "generate_recipe", boom)
+    r = client.post("/generer", data={"prompt": "x"})
+    assert r.status_code == 502
+    assert r.headers["content-type"].startswith("text/html")
+    assert "pas répondu de façon exploitable" in r.text
+
+
+def test_erreur_400_page_html(client, mock_llm):
+    r = client.post("/generer", data={"prompt": "  "})
+    assert r.status_code == 400
+    assert r.headers["content-type"].startswith("text/html")
+    assert "Le prompt ne peut pas être vide" in r.text
