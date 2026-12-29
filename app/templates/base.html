@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}localCook{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <a class="logo" href="/">🍲 localCook</a>
+      <nav class="nav">
+        <a class="nav-link" href="/">Générer</a>
+        <a class="nav-link" href="/recettes">Catalogue</a>
+      </nav>
+      <div class="search">
+        <input type="search" id="search-input" placeholder="🔍 Rechercher…"
+               autocomplete="off" aria-label="Rechercher une recette">
+        <div id="search-suggestions" class="suggestions" hidden></div>
+      </div>
+    </aside>
+    <main class="content">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

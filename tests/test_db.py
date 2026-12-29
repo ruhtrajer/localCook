@@ -73,3 +73,10 @@ def test_delete(db_path):
     assert db.delete_recipe(rid, db_path) is True
     assert db.get_recipe(rid, db_path) is None
     assert db.delete_recipe(rid, db_path) is False
+
+
+def test_set_image(db_path):
+    rid = db.create_recipe(DATA, db_path)
+    assert db.set_image(rid, "/data/images/1.jpg", db_path) is True
+    assert db.get_recipe(rid, db_path)["image_path"] == "/data/images/1.jpg"
+    assert db.set_image(999, "/x.jpg", db_path) is False

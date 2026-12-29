@@ -4,4 +4,5 @@ jinja2
 httpx
 weasyprint
 pymupdf
+python-multipart
 pytest

@@ -122,6 +122,18 @@ def update_recipe(recipe_id: int, data: dict, db_path: Path | None = None) -> bo
     return True
 
 
+def set_image(recipe_id: int, image_path: str, db_path: Path | None = None) -> bool:
+    """Attache une illustration à une recette ; False si l'id est inconnu.
+
+    Utilisé après `create_recipe` (qui insère `image_path = NULL`) : la
+    récupération d'image a lieu APRÈS la sauvegarde (décision juin).
+    """
+    with _connect(db_path) as conn:
+        cur = conn.execute("UPDATE recipes SET image_path = ? WHERE id = ?",
+                           (image_path, recipe_id))
+    return cur.rowcount > 0
+
+
 def delete_recipe(recipe_id: int, db_path: Path | None = None) -> bool:
     with _connect(db_path) as conn:
         cur = conn.execute("DELETE FROM recipes WHERE id = ?", (recipe_id,))
