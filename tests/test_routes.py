@@ -131,3 +131,39 @@ def test_modify_llm_failure_502_keeps_recipe(client, make_recipe, monkeypatch):
 
 def test_modify_404_unknown(client, mock_llm):
     assert client.post("/recettes/999/modifier", data={"modification": "x"}).status_code == 404
+
+
+def test_imprimer_pdf(client, make_recipe):
+    rid = make_recipe()
+    r = client.get(f"/recettes/{rid}/imprimer")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "application/pdf"
+    assert r.content.startswith(b"%PDF")
+    assert "inline" in r.headers["content-disposition"]
+
+
+def test_imprimer_404(client):
+    assert client.get("/recettes/999/imprimer").status_code == 404
+
+
+def test_recherche_api(client, make_recipe):
+    make_recipe(title="Hachis parmentier")
+    make_recipe(title="Tarte aux pommes", category="Desserts")
+    r = client.get("/api/recherche", params={"q": "tarte"})
+    assert r.status_code == 200
+    data = r.json()
+    assert data and data[0]["title"] == "Tarte aux pommes"
+    assert set(data[0]) == {"id", "title", "category"}
+
+
+def test_recherche_vide(client, make_recipe):
+    make_recipe()
+    assert client.get("/api/recherche", params={"q": ""}).json() == []
+    assert client.get("/api/recherche").json() == []
+
+
+def test_recherche_limite_8(client, make_recipe):
+    for i in range(10):
+        make_recipe(title=f"Recette test {i}")
+    data = client.get("/api/recherche", params={"q": "recette test"}).json()
+    assert len(data) == 8

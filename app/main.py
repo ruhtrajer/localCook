@@ -9,11 +9,11 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app import config, db, images, llm
+from app import config, db, images, llm, pdf
 
 MESSAGE_PROMPT_VIDE = "Le prompt ne peut pas être vide."
 MESSAGE_MODIFICATION_VIDE = "La demande de modification ne peut pas être vide."
@@ -132,3 +132,24 @@ async def modifier(request: Request, recipe_id: int):
     # update_recipe conserve image_path et created_at ; prompt mis à jour.
     db.update_recipe(recipe_id, {**modifiee, "prompt": modification})
     return RedirectResponse(f"/recettes/{recipe_id}", status_code=302)
+
+
+@app.get("/recettes/{recipe_id:int}/imprimer")
+def imprimer(recipe_id: int):
+    recette = db.get_recipe(recipe_id)
+    if recette is None:
+        raise HTTPException(status_code=404, detail="Recette introuvable.")
+    pdf_bytes = pdf.render_recipe_pdf(recette)
+    return Response(content=pdf_bytes, media_type="application/pdf",
+                    headers={"Content-Disposition":
+                             f'inline; filename="recette-{recipe_id}.pdf"'})
+
+
+@app.get("/api/recherche")
+def recherche(q: str | None = None):
+    """Suggestions de recherche pour le menu latéral (8 max)."""
+    if not q or not q.strip():
+        return []
+    recettes = db.list_recipes(query=q.strip(), limit=8)
+    return [{"id": r["id"], "title": r["title"], "category": r["category"]}
+            for r in recettes]
