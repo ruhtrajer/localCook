@@ -11,6 +11,30 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
+
+def _load_dotenv(path: Path) -> None:
+    """Charge un fichier .env simple (CLÉ=valeur, une par ligne).
+
+    L'environnement existant gagne toujours ; fichier absent ou illisible :
+    silencieux (le repli gracieux de l'app doit primer sur toute config).
+    """
+    try:
+        lignes = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return
+    for ligne in lignes:
+        ligne = ligne.strip()
+        if not ligne or ligne.startswith("#") or "=" not in ligne:
+            continue
+        cle, _, valeur = ligne.partition("=")
+        cle = cle.strip()
+        valeur = valeur.strip().strip("'\"")
+        if cle and cle not in os.environ:
+            os.environ[cle] = valeur
+
+
+_load_dotenv(PROJECT_ROOT / ".env")
+
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "localCook.db"
 IMAGES_DIR = DATA_DIR / "images"
