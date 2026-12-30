@@ -21,6 +21,10 @@ STATIC_DIR = PROJECT_ROOT / "app" / "static"
 LLM_URL = os.environ.get("LLM_URL", "http://10.192.1.1:13305")
 LLM_MODEL = os.environ.get("LLM_MODEL", "Qwen4-35B-A3B-GGUF-UD-Q4_K_XL")
 
+# Clé Pixabay (issue #1) : https://pixabay.com/api/docs/ — sans clé, les
+# recettes sont enregistrées sans illustration (repli gracieux).
+PIXABAY_API_KEY = os.environ.get("PIXABAY_API_KEY", "")
+
 CATEGORIES = [
     "Entrées",
     "Plats principaux",

@@ -7,8 +7,9 @@ parmentier végétarien »), parcourez vos recettes par catégories et imprimez
 en **une seule page A4**.
 
 Tout tourne en local : aucune donnée ne quitte votre machine (à l'exception
-de l'illustration, récupérée sur [Openverse](https://openverse.org) — et le
-service peut être muet, l'app reste utilisable avec un placeholder).
+de l'illustration, récupérée sur [Pixabay](https://pixabay.com) via une clé
+`PIXABAY_API_KEY` — et le service peut être muet ou la clé absente, l'app
+reste utilisable avec un placeholder).
 
 ## Prérequis
 
@@ -30,12 +31,14 @@ curl -sS https://bootstrap.pypa.io/get-pip.py -o /tmp/get-pip.py
 
 ## Configuration
 
-Deux variables d'environnement optionnelles (valeurs par défaut ci-dessous) :
+Deux variables d'environnement optionnelles pour le LLM, une pour les images
+(valeurs par défaut ci-dessous) :
 
-| Variable    | Défaut                                      | Rôle                    |
-|-------------|---------------------------------------------|-------------------------|
-| `LLM_URL`   | `http://10.192.1.1:13305`                   | serveur lemonade        |
-| `LLM_MODEL` | `Qwen4-35B-A3B-GGUF-UD-Q4_K_XL`             | identifiant du modèle   |
+| Variable          | Défaut                                      | Rôle                    |
+|-------------------|---------------------------------------------|-------------------------|
+| `LLM_URL`         | `http://10.192.1.1:13305`                   | serveur lemonade        |
+| `LLM_MODEL`       | `Qwen4-35B-A3B-GGUF-UD-Q4_K_XL`             | identifiant du modèle   |
+| `PIXABAY_API_KEY` | *(vide)*                                    | clé [Pixabay](https://pixabay.com/api/docs/) ; sans elle, pas d'illustration |
 
 Exemple :
 
@@ -70,4 +73,4 @@ Les données (base SQLite et images) vivent dans `data/` (gitignoré).
 ./venv/bin/python -m pytest tests/ -q
 ```
 
-Les tests n'effectuent aucun appel réseau : le LLM et Openverse sont mockés.
+Les tests n'effectuent aucun appel réseau : le LLM et Pixabay sont mockés.
