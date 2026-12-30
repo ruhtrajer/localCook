@@ -8,6 +8,7 @@ temps, clé absente) retourne `None` : l'échec d'une image ne doit jamais
 empêcher la sauvegarde d'une recette.
 """
 
+import re
 import time
 from pathlib import Path
 
@@ -17,12 +18,40 @@ from app import config
 
 SEARCH_URL = "https://pixabay.com/api/"
 
+# Pixabay rejette toute requête q > 100 caractères (HTTP 400) :
+# « [ERROR 400] Search query "q" may not exceed 100 characters. »
+LIMITE_REQUETE = 100
+
 _EXTENSIONS = {
     "image/jpeg": ".jpg",
     "image/png": ".png",
     "image/webp": ".webp",
     "image/gif": ".gif",
 }
+
+
+def _nettoyer_nom(nom: str) -> str:
+    """Retire les mentions entre parenthèses (« pâte brisée (environ 250 g) »)."""
+    return " ".join(re.sub(r"\([^)]*\)", " ", nom).split())
+
+
+def _construire_requete(title: str, ingredients: list[dict]) -> str:
+    """Titre + 2 premiers ingrédients nettoyés, borné à LIMITE_REQUETE.
+
+    Une requête trop longue fait rejection Pixabay en HTTP 400 (cause racine
+    de l'issue #1 non soldée) ; on coupe aussi à une frontière de mot.
+    """
+    mots = [title]
+    for ingr in ingredients[:2]:
+        nom = _nettoyer_nom(ingr.get("nom") or "")
+        if nom:
+            mots.append(nom)
+    requete = " ".join(mots).strip() or "recette"
+    if len(requete) > LIMITE_REQUETE:
+        coupe = requete[:LIMITE_REQUETE]
+        espace = coupe.rfind(" ")
+        requete = coupe[:espace] if espace > 0 else coupe
+    return requete
 
 
 def fetch_recipe_image(title: str, ingredients: list[dict], dest_dir: Path,
@@ -43,8 +72,7 @@ def fetch_recipe_image(title: str, ingredients: list[dict], dest_dir: Path,
     if own_client:
         client = httpx.Client(timeout=10.0)
     try:
-        mots = [title] + [i.get("nom", "") for i in ingredients[:3] if i.get("nom")]
-        requete = " ".join(mots).strip() or "recette"
+        requete = _construire_requete(title, ingredients)
         try:
             reponse = client.get(SEARCH_URL, params={
                 "key": api_key,

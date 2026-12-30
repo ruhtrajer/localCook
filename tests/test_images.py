@@ -100,3 +100,23 @@ def test_fetch_no_api_key_returns_none(tmp_path, monkeypatch):
 
     assert images.fetch_recipe_image("X", [], tmp_path, 6,
                                      client=_client(handler)) is None
+
+def test_fetch_requete_bournee_tronquee_a_100(tmp_path):
+    """Pixabay rejette q > 100 caractères (HTTP 400) — la requête doit tenir.
+
+    Cause racine de l'issue #1 non soldée : titre + 3 ingrédients avec
+    quantités = 110 caractères sur la recette réelle « Quiche brocoli et thon ».
+    """
+    vu = {}
+
+    def handler(request):
+        vu["q"] = request.url.params["q"]
+        return httpx.Response(200, json={"total": 0, "hits": []})
+
+    titre = "Poêlée de pommes de terre et haricots verts à l'ail et au persil"
+    ings = [{"nom": "haricots verts"}, {"nom": "pommes de terre à chair ferme"},
+            {"nom": "oignon"}, {"nom": "gousse d'ail"}]
+    images.fetch_recipe_image(titre, ings, tmp_path, 7, client=_client(handler))
+    assert len(vu["q"]) <= 100
+    assert vu["q"].startswith("Poêlée")          # le titre d'abord
+    assert "(" not in vu["q"]                    # mentions entre parenthèses retirées
