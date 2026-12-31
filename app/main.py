@@ -6,10 +6,11 @@ puissent les monkeypatcher — jamais `from app.llm import generate_recipe`.
 """
 
 from contextlib import asynccontextmanager
+import json
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -20,6 +21,21 @@ MESSAGE_PROMPT_VIDE = "Le prompt ne peut pas être vide."
 MESSAGE_MODIFICATION_VIDE = "La demande de modification ne peut pas être vide."
 MESSAGE_LLM_INDISPONIBLE = ("Génération impossible : le modèle local "
                             "n'a pas répondu de façon exploitable.")
+
+# Phases annoncées au navigateur pendant une génération/modification (issue #2).
+PHASES_GENERATION = [
+    "Le modèle local réfléchit…",
+    "Le modèle rédige la recette…",
+    "Mise en forme de la recette…",
+    "Enregistrement dans le livre de cuisine…",
+    "Recherche d'une illustration…",
+]
+PHASES_MODIFICATION = [
+    "Le modèle local réfléchit…",
+    "Le modèle réécrit la recette…",
+    "Mise en forme de la recette…",
+    "Enregistrement des modifications…",
+]
 
 
 @asynccontextmanager
@@ -61,6 +77,47 @@ async def erreur_http(request: Request, exc: StarletteHTTPException):
         status_code=exc.status_code)
 
 
+def _sse(event: str, data: dict) -> str:
+    """Formate un Server-Sent Event (convention : `event:` + `data:`, double saut)."""
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+def _entetes_flux() -> dict:
+    return {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+
+
+def _etape_modele(stream, phases: list[str]):
+    """Générateur SSE commun aux appels du modèle (issue #2).
+
+    Cède les événements `phase` (1 à 3), les fragments `token` au fil de
+    l'écriture, puis **retourne** la recette parsée — ou `None` si le modèle
+    a échoué (un événement `error` est alors émis). La phase « rédaction »
+    n'est annoncée qu'au premier fragment reçu : le modèle peut mettre
+    plusieurs secondes à démarrer.
+    """
+    total = len(phases)
+    yield _sse("phase", {"etape": 1, "total": total, "message": phases[0]})
+    fragments: list[str] = []
+    redaction_annoncee = False
+    try:
+        for fragment in stream:
+            if not redaction_annoncee:
+                redaction_annoncee = True
+                yield _sse("phase", {"etape": 2, "total": total,
+                                     "message": phases[1]})
+            fragments.append(fragment)
+            yield _sse("token", {"texte": fragment})
+    except llm.LLMError:
+        yield _sse("error", {"message": MESSAGE_LLM_INDISPONIBLE})
+        return None
+    yield _sse("phase", {"etape": 3, "total": total, "message": phases[2]})
+    try:
+        return llm.parse_recipe_payload("".join(fragments))
+    except llm.LLMError:
+        yield _sse("error", {"message": MESSAGE_LLM_INDISPONIBLE})
+        return None
+
+
 @app.get("/")
 def page_generer(request: Request):
     return templates.TemplateResponse(request, "generer.html")
@@ -87,6 +144,43 @@ async def generer(request: Request):
     if image is not None:
         db.set_image(recette_id, str(image))
     return RedirectResponse(f"/recettes/{recette_id}", status_code=302)
+
+
+@app.post("/generer/stream")
+async def generer_stream(request: Request):
+    """Génération avec retour en temps réel (issue #2) : Server-Sent Events.
+
+    Phases (barre de progression) + fragments de texte écrits par le modèle,
+    puis `done` avec l'URL de la recette. La route classique `/generer` reste
+    le repli sans JavaScript.
+    """
+    form = await request.form()
+    prompt = (form.get("prompt") or "").strip()
+    if not prompt:
+        raise HTTPException(status_code=400, detail=MESSAGE_PROMPT_VIDE)
+
+    def flux():
+        recette = yield from _etape_modele(llm.generate_recipe_stream(prompt),
+                                           PHASES_GENERATION)
+        if recette is None:
+            return  # un événement error a déjà été émis
+        yield _sse("phase", {"etape": 4, "total": len(PHASES_GENERATION),
+                             "message": PHASES_GENERATION[3]})
+        recette_id = db.create_recipe({**recette, "prompt": prompt})
+        yield _sse("phase", {"etape": 5, "total": len(PHASES_GENERATION),
+                             "message": PHASES_GENERATION[4]})
+        # L'échec d'image ne doit jamais empêcher la sauvegarde (décision juin).
+        try:
+            image = images.fetch_recipe_image(recette["title"], recette["ingredients"],
+                                              config.IMAGES_DIR, recette_id)
+        except Exception:
+            image = None
+        if image is not None:
+            db.set_image(recette_id, str(image))
+        yield _sse("done", {"url": f"/recettes/{recette_id}"})
+
+    return StreamingResponse(flux(), media_type="text/event-stream",
+                             headers=_entetes_flux())
 
 
 @app.get("/recettes")
@@ -144,6 +238,35 @@ async def modifier(request: Request, recipe_id: int):
     # update_recipe conserve image_path et created_at ; prompt mis à jour.
     db.update_recipe(recipe_id, {**modifiee, "prompt": modification})
     return RedirectResponse(f"/recettes/{recipe_id}", status_code=302)
+
+
+@app.post("/recettes/{recipe_id:int}/modifier/stream")
+async def modifier_stream(request: Request, recipe_id: int):
+    """Modification avec retour en temps réel (issue #2), même mécanique
+    que `/generer/stream` ; la recette d'origine n'est écrasée qu'après
+    une réponse exploitable du modèle.
+    """
+    # Existence vérifiée AVANT l'appel LLM : pas d'appel inutile pour un 404.
+    recette = db.get_recipe(recipe_id)
+    if recette is None:
+        raise HTTPException(status_code=404, detail="Recette introuvable.")
+    form = await request.form()
+    modification = (form.get("modification") or "").strip()
+    if not modification:
+        raise HTTPException(status_code=400, detail=MESSAGE_MODIFICATION_VIDE)
+
+    def flux():
+        modifiee = yield from _etape_modele(
+            llm.modify_recipe_stream(recette, modification), PHASES_MODIFICATION)
+        if modifiee is None:
+            return  # un événement error a déjà été émis ; recette inchangée
+        yield _sse("phase", {"etape": 4, "total": len(PHASES_MODIFICATION),
+                             "message": PHASES_MODIFICATION[3]})
+        db.update_recipe(recipe_id, {**modifiee, "prompt": modification})
+        yield _sse("done", {"url": f"/recettes/{recipe_id}"})
+
+    return StreamingResponse(flux(), media_type="text/event-stream",
+                             headers=_entetes_flux())
 
 
 @app.get("/recettes/{recipe_id:int}/imprimer")

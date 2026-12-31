@@ -13,7 +13,8 @@
 <p class="intro">Décris le changement souhaité : la recette sera réécrite
 par le modèle local (l'originale est écrasée, l'image est conservée).</p>
 
-<form class="card" data-attente-llm method="post">
+<form class="card" data-attente-llm data-stream="/recettes/{{ recipe.id }}/modifier/stream"
+      method="post">
   <textarea name="modification" required rows="4"
             placeholder="Ex : rends cette recette végétarienne"></textarea>
   <div class="form-actions">

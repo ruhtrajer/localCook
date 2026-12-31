@@ -109,3 +109,87 @@ def test_modify_recipe_sends_current_recipe_and_change():
     assert "Hachis parmentier" in user_msg
     assert "rends-le végétarien" in user_msg
     assert captured["body"]["temperature"] == 0.4
+
+
+# ---- Streaming (issue #2) ----
+
+
+def _corps_sse(fragments):
+    """Corps d'une réponse OpenAI en streaming, avec bruit à ignorer."""
+    lignes = [": ping keep-alive", "event: message"]
+    for fragment in fragments:
+        lignes.append("data: " + json.dumps(
+            {"choices": [{"delta": {"content": fragment}}]}, ensure_ascii=False))
+        lignes.append("")
+    lignes += ["data: [DONE]", ""]
+    return "\n".join(lignes) + "\n"
+
+
+def _reponse_sse(fragments):
+    return httpx.Response(200, text=_corps_sse(fragments),
+                          headers={"Content-Type": "text/event-stream"})
+
+
+def test_stream_content_yield_fragments():
+    def handler(request):
+        body = json.loads(request.content)
+        assert body["stream"] is True
+        assert body["model"] == config.LLM_MODEL
+        return _reponse_sse(["Hello ", "le monde"])
+
+    fragments = list(llm._stream_content(
+        [{"role": "user", "content": "x"}], 0.7, client=_client(handler)))
+    assert fragments == ["Hello ", "le monde"]
+
+
+def test_generate_recipe_stream_then_parse():
+    def handler(request):
+        return _reponse_sse([CLEAN[:20], CLEAN[20:]])
+
+    texte = "".join(llm.generate_recipe_stream("un hachis",
+                                               client=_client(handler)))
+    assert llm.parse_recipe_payload(texte)["title"] == "Hachis parmentier"
+
+
+def test_stream_skips_delta_sans_contenu():
+    def handler(request):
+        corps = ("data: " + json.dumps(
+            {"choices": [{"delta": {"role": "assistant"}}]}) + "\n\n"
+                 "data: " + json.dumps(
+            {"choices": [{"delta": {"content": "B"}}]}) + "\n\n"
+                 "data: [DONE]\n\n")
+        return httpx.Response(200, text=corps)
+
+    assert list(llm._stream_content([], 0.7,
+                                    client=_client(handler))) == ["B"]
+
+
+def test_stream_sends_bearer_key(monkeypatch):
+    monkeypatch.setattr(config, "LLM_API_KEY", "cle-test")
+    captured = {}
+
+    def handler(request):
+        captured["authorization"] = request.headers.get("Authorization")
+        return _reponse_sse(["x"])
+
+    list(llm._stream_content([{"role": "user", "content": "x"}], 0.7,
+                             client=_client(handler)))
+    assert captured["authorization"] == "Bearer cle-test"
+
+
+def test_stream_http_error():
+    def handler(request):
+        return httpx.Response(500, text="boom")
+
+    with pytest.raises(llm.LLMError):
+        list(llm._stream_content([{"role": "user", "content": "x"}], 0.7,
+                                 client=_client(handler)))
+
+
+def test_stream_timeout():
+    def handler(request):
+        raise httpx.ConnectTimeout("timeout")
+
+    with pytest.raises(llm.LLMError):
+        list(llm._stream_content([{"role": "user", "content": "x"}], 0.7,
+                                 client=_client(handler)))
