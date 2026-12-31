@@ -67,11 +67,15 @@ def _post(messages: list[dict], temperature: float, client: httpx.Client | None)
     own_client = client is None
     if own_client:
         client = httpx.Client(timeout=180.0)
+    headers = {}
+    if config.LLM_API_KEY:
+        headers["Authorization"] = f"Bearer {config.LLM_API_KEY}"
     try:
         response = client.post(
             f"{config.LLM_URL}/v1/chat/completions",
             json={"model": config.LLM_MODEL, "messages": messages,
                   "temperature": temperature},
+            headers=headers,
         )
     except httpx.HTTPError as exc:
         raise LLMError(f"Serveur LLM injoignable : {exc}") from exc
