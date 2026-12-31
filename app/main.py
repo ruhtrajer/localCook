@@ -66,6 +66,22 @@ def image_url(recipe: dict) -> str | None:
 templates.env.globals["image_url"] = image_url
 
 
+def _version_statique() -> str:
+    """Version des assets statiques servie aux templates.
+
+    Le navigateur peut mettre en cache app.js/style.css (pas de Cache-Control
+    de la part de StaticFiles) et servir une version périmée après une
+    mise à jour du code — d'où un `?v=` calculé sur le mtime des fichiers :
+    il change à chaque modification, le cache est alors contourné.
+    """
+    return str(max(fichier.stat().st_mtime
+                   for fichier in (config.STATIC_DIR / "app.js",
+                                   config.STATIC_DIR / "style.css")))
+
+
+templates.env.globals["version_statique"] = _version_statique()
+
+
 @app.exception_handler(StarletteHTTPException)
 async def erreur_http(request: Request, exc: StarletteHTTPException):
     """Page HTML lisible pour les routes utilisateur ; JSON pour l'API."""

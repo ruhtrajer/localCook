@@ -12,6 +12,14 @@ def test_generate_page_offre_le_stream(client):
     assert 'data-stream="/generer/stream"' in r.text
 
 
+def test_pages_servent_des_assets_avec_version(client):
+    # Le navigateur ne doit jamais servir un app.js/style.css périmé depuis
+    # son cache heuristique : les URLs portent la version (mtime des fichiers).
+    r = client.get("/")
+    assert "/static/app.js?v=" in r.text
+    assert "/static/style.css?v=" in r.text
+
+
 def test_modifier_page_offre_le_stream(client, make_recipe):
     rid = make_recipe()
     r = client.get(f"/recettes/{rid}/modifier")
